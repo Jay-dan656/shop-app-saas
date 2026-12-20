@@ -1,0 +1,578 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shop Inventory SaaS</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#f3f5f9;color:#202938}
+header{background:#172554;color:white;padding:18px 25px;display:flex;justify-content:space-between;align-items:center}
+.container{display:flex;min-height:100vh}
+aside{width:230px;background:#172554;color:white;padding:20px}
+aside button{display:block;width:100%;padding:13px;margin:5px 0;background:transparent;color:white;border:0;text-align:left;cursor:pointer;border-radius:6px}
+aside button:hover{background:#334477}
+main{flex:1;padding:25px;min-width:0}
+.card{background:white;padding:20px;border-radius:10px;margin-bottom:18px;box-shadow:0 2px 8px #0001}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:15px;margin:20px 0}
+.stat{background:white;padding:20px;border-radius:10px}
+.stat h2{color:#2563eb;margin-top:10px}
+input,select{padding:12px;width:100%;margin:8px 0;border:1px solid #ddd;border-radius:6px}
+button.action{background:#2563eb;color:white;border:0;padding:12px 18px;border-radius:6px;cursor:pointer;margin:5px 0}
+button.danger{background:#dc2626}
+button:disabled{opacity:.5;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;background:white;margin-top:15px}
+th,td{padding:12px;text-align:left;border-bottom:1px solid #eee}
+th{background:#eaf0ff}
+.hidden{display:none!important}
+.alert{background:#fee2e2;color:#991b1b;padding:12px;border-radius:7px;margin:10px 0}
+.success{color:#15803d}
+.login{max-width:420px;margin:70px auto;background:white;padding:30px;border-radius:12px}
+h2{margin-bottom:15px}
+@media(max-width:700px){
+.container{display:block}
+aside{width:100%;display:flex;overflow-x:auto;padding:8px}
+aside button{min-width:120px;text-align:center}
+main{padding:12px}
+table{font-size:12px}
+th,td{padding:8px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>SHOP INVENTORY</h2>
+<button class="action" onclick="logout()">Logout</button>
+</header>
+
+<div id="loginPage" class="login">
+<h2>Staff Login</h2>
+<p>Login to your shop account</p>
+<input id="email" type="email" placeholder="Email address">
+<input id="password" type="password" placeholder="Password">
+<button class="action" style="width:100%" onclick="login()">Login</button>
+<p id="loginMessage"></p>
+</div>
+
+<div id="app" class="container hidden">
+
+<aside>
+<button onclick="showPage('dashboard')">Dashboard</button>
+<button onclick="showPage('products')">Products / Stock</button>
+<button onclick="showPage('sales')">POS / Sell</button>
+<button onclick="showPage('reports')" id="reportMenu">Sales Reports</button>
+<button onclick="showPage('customers')">Customers</button>
+<button onclick="showPage('staff')" id="staffMenu">Staff Management</button>
+<button onclick="showPage('subscription')" id="subscriptionMenu">Subscription</button>
+</aside>
+
+<main>
+
+<section id="dashboard" class="page">
+<h2>Dashboard</h2>
+<div id="welcome"></div>
+<div class="stats">
+<div class="stat">Products<h2 id="productCount">0</h2></div>
+<div class="stat">Stock Units<h2 id="stockCount">0</h2></div>
+<div class="stat">Today's Sales<h2 id="todaySales">₦0</h2></div>
+<div class="stat owner-only">Profit<h2 id="profit">₦0</h2></div>
+</div>
+<div class="card">
+<h3>Low Stock Alerts</h3>
+<div id="lowStock"></div>
+</div>
+</section>
+
+<section id="products" class="page hidden">
+<h2>Product Management</h2>
+<div class="card owner-only">
+<h3>Add New Product</h3>
+<input id="pname" placeholder="Product name">
+<input id="pcost" type="number" min="0" placeholder="Cost price (₦)">
+<input id="pprice" type="number" min="0" placeholder="Selling price (₦)">
+<input id="pqty" type="number" min="0" placeholder="Quantity">
+<input id="plow" type="number" min="0" value="5" placeholder="Low stock threshold">
+<button class="action" onclick="addProduct()">Add Product</button>
+</div>
+<input id="productSearch" placeholder="Search products..." oninput="renderProducts()">
+<div id="productTable"></div>
+</section>
+
+<section id="sales" class="page hidden">
+<h2>Point of Sale / Cashier</h2>
+<div class="card">
+<input id="saleSearch" placeholder="Search product to sell..." oninput="searchProducts()">
+<div id="saleResults"></div>
+</div>
+<div class="card">
+<h3>Shopping Cart</h3>
+<div id="cart"></div>
+<p id="total">Total: ₦0</p>
+<select id="paymentMethod">
+<option value="cash">Cash</option>
+<option value="transfer">Bank Transfer</option>
+<option value="card">Card</option>
+</select>
+<button class="action" onclick="completeSale()">Complete Sale</button>
+</div>
+</section>
+
+<section id="reports" class="page hidden owner-only">
+<h2>Sales Reports</h2>
+<div class="card">
+<h3>Daily Sales Report</h3>
+<input type="date" id="reportDate">
+<button class="action" onclick="loadReport()">Generate Report</button>
+<div id="reportResult"></div>
+</div>
+</section>
+
+<section id="customers" class="page hidden">
+<h2>Customer Payments</h2>
+<div class="card">
+<input id="customerName" placeholder="Customer name">
+<input id="customerEmail" type="email" placeholder="Customer email">
+<input id="customerAmount" type="number" min="1" placeholder="Payment amount (₦)">
+<button class="action" onclick="customerPayment()">Pay with Paystack</button>
+</div>
+</section>
+
+<section id="staff" class="page hidden owner-only">
+<h2>Staff Management</h2>
+<div class="card">
+<input id="staffName" placeholder="Cashier name">
+<input id="staffEmail" type="email" placeholder="Cashier email">
+<input id="staffPassword" type="password" placeholder="Temporary password">
+<button class="action" onclick="createCashier()">Create Cashier</button>
+<p id="staffMessage"></p>
+</div>
+</section>
+
+<section id="subscription" class="page hidden owner-only">
+<h2>Shop Subscription</h2>
+<div class="card">
+<h3>Monthly Subscription</h3>
+<h1>₦30,000</h1>
+<p>Access to your shop inventory management system.</p>
+<p id="subscriptionStatus">Checking subscription...</p>
+<button class="action" onclick="paySubscription()">Pay Monthly Subscription</button>
+</div>
+</section>
+
+</main>
+</div>
+
+<script>
+// 1. SUPABASE CONNECTION
+const SUPABASE_URL = "YOUR_SUPABASE_URL";
+const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+const db = supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let currentUser=null;
+let profile=null;
+let products=[];
+let cart=[];
+
+// 2. LOGIN
+async function login(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+
+ const {data,error}=await db.auth.signInWithPassword({
+  email,password
+ });
+
+ if(error){
+  document.getElementById("loginMessage").textContent=error.message;
+  return;
+ }
+
+ currentUser=data.user;
+ await loadProfile();
+}
+
+// 3. LOAD USER ROLE
+async function loadProfile(){
+ const {data,error}=await db.from("profiles")
+ .select("id,shop_id,role,full_name")
+ .eq("id",currentUser.id).single();
+
+ if(error || !data){
+  alert("Your shop profile could not be loaded.");
+  await db.auth.signOut();
+  return;
+ }
+
+ profile=data;
+
+ if(!["owner","cashier"].includes(profile.role)){
+  alert("Invalid account role.");
+  await db.auth.signOut();
+  return;
+ }
+
+ document.getElementById("loginPage").classList.add("hidden");
+ document.getElementById("app").classList.remove("hidden");
+
+ document.getElementById("welcome").textContent=
+ "Welcome, "+profile.full_name;
+
+ document.querySelectorAll(".owner-only").forEach(el=>{
+  el.classList.toggle("hidden",profile.role!=="owner");
+ });
+
+ ["reportMenu","staffMenu","subscriptionMenu"].forEach(id=>{
+  document.getElementById(id).classList.toggle(
+   "hidden",profile.role!=="owner"
+  );
+ });
+
+ showPage("dashboard");
+ await loadProducts();
+ await loadDashboard();
+ await loadSubscription();
+}
+
+// 4. NAVIGATION
+function showPage(page){
+ document.querySelectorAll(".page").forEach(el=>
+  el.classList.add("hidden")
+ );
+ document.getElementById(page).classList.remove("hidden");
+}
+
+// 5. LOAD PRODUCTS
+async function loadProducts(){
+ const {data,error}=await db.from("products")
+ .select("id,name,selling_price,quantity,low_stock_level")
+ .eq("shop_id",profile.shop_id)
+ .order("name");
+
+ if(error){alert(error.message);return}
+
+ products=data||[];
+ renderProducts();
+ renderLowStock();
+}
+
+// 6. ADD PRODUCT
+async function addProduct(){
+ if(profile.role!=="owner")return;
+
+ const name=document.getElementById("pname").value.trim();
+ const cost=Number(document.getElementById("pcost").value);
+ const price=Number(document.getElementById("pprice").value);
+ const qty=Number(document.getElementById("pqty").value);
+ const low=Number(document.getElementById("plow").value);
+
+ if(!name || !Number.isFinite(cost) || !Number.isFinite(price) ||
+ cost<0 || price<=0 || !Number.isInteger(qty) || qty<0 ||
+ !Number.isInteger(low) || low<0){
+  alert("Enter valid product details.");
+  return;
+ }
+
+ const {error}=await db.from("products").insert({
+  shop_id:profile.shop_id,
+  name,
+  cost_price:cost,
+  selling_price:price,
+  quantity:qty,
+  low_stock_level:low
+ });
+
+ if(error){alert(error.message);return}
+
+ alert("Product added successfully");
+ ["pname","pcost","pprice","pqty"].forEach(id=>
+  document.getElementById(id).value=""
+ );
+
+ await loadProducts();
+ await loadDashboard();
+}
+
+// 7. DISPLAY PRODUCTS
+function renderProducts(){
+ const search=(document.getElementById("productSearch").value||"").toLowerCase();
+
+ const filtered=products.filter(p=>
+  p.name.toLowerCase().includes(search)
+ );
+
+ document.getElementById("productTable").innerHTML=
+ `<table><tr><th>Product</th><th>Price</th><th>Quantity</th></tr>`+
+ filtered.map(p=>`
+ <tr>
+ <td>${escapeHTML(p.name)}</td>
+ <td>₦${Number(p.selling_price).toLocaleString()}</td>
+ <td>${p.quantity}</td>
+ </tr>`).join("")+"</table>";
+}
+
+// 8. LOW STOCK ALERT
+function renderLowStock(){
+ const low=products.filter(p=>
+  p.quantity<=p.low_stock_level
+ );
+
+ document.getElementById("lowStock").innerHTML=
+ low.length?low.map(p=>
+ `<div class="alert">${escapeHTML(p.name)}: Only ${p.quantity} remaining!</div>`
+ ).join(""):"No low stock alerts.";
+}
+
+// 9. SEARCH PRODUCTS FOR CASHIER
+function searchProducts(){
+ const term=document.getElementById("saleSearch").value.toLowerCase();
+
+ const found=products.filter(p=>
+  p.name.toLowerCase().includes(term) && p.quantity>0
+ );
+
+ document.getElementById("saleResults").innerHTML=
+ found.map(p=>`
+ <div class="card">
+ ${escapeHTML(p.name)} —
+ ₦${Number(p.selling_price).toLocaleString()}
+ (Stock: ${p.quantity})
+ <button class="action" onclick="addToCart('${p.id}')">Select</button>
+ </div>`).join("");
+}
+
+// 10. ADD TO CART
+function addToCart(id){
+ const p=products.find(x=>x.id===id);
+ if(!p)return;
+
+ const existing=cart.find(x=>x.id===id);
+
+ if(existing){
+  if(existing.quantity>=p.quantity){
+   alert("Insufficient stock");
+   return;
+  }
+  existing.quantity++;
+ }else{
+  cart.push({
+   id:p.id,
+   name:p.name,
+   price:Number(p.selling_price),
+   quantity:1
+  });
+ }
+
+ renderCart();
+}
+
+function renderCart(){
+ const total=cart.reduce((sum,item)=>
+ sum+item.price*item.quantity,0);
+
+ document.getElementById("cart").innerHTML=
+ cart.map(item=>`
+ <p>${escapeHTML(item.name)} × ${item.quantity}
+ <button onclick="changeQty('${item.id}',-1)">-</button>
+ <button onclick="changeQty('${item.id}',1)">+</button>
+ </p>`).join("");
+
+ document.getElementById("total").textContent=
+ "Total: ₦"+total.toLocaleString();
+}
+
+function changeQty(id,change){
+ const item=cart.find(x=>x.id===id);
+ const p=products.find(x=>x.id===id);
+ if(!item||!p)return;
+
+ if(change>0 && item.quantity>=p.quantity){
+  alert("Insufficient stock");
+  return;
+ }
+
+ item.quantity+=change;
+ if(item.quantity<=0)cart=cart.filter(x=>x.id!==id);
+ renderCart();
+}
+
+// 11. COMPLETE SALE
+async function completeSale(){
+ if(!cart.length){alert("Cart is empty");return}
+
+ const items=cart.map(item=>({
+  product_id:item.id,
+  quantity:item.quantity
+ }));
+
+ const {data,error}=await db.rpc("process_sale",{
+  p_shop_id:profile.shop_id,
+  p_items:items,
+  p_payment_method:document.getElementById("paymentMethod").value
+ });
+
+ if(error){alert(error.message);return}
+
+ alert("Sale completed successfully!");
+ cart=[];
+ renderCart();
+ await loadProducts();
+ await loadDashboard();
+}
+
+// 12. DASHBOARD
+async function loadDashboard(){
+ document.getElementById("productCount").textContent=products.length;
+
+ document.getElementById("stockCount").textContent=
+ products.reduce((sum,p)=>sum+p.quantity,0);
+
+ const {data,error}=await db.rpc("get_dashboard_summary",{
+  p_shop_id:profile.shop_id
+ });
+
+ if(error){console.error(error.message);return}
+
+ document.getElementById("todaySales").textContent=
+ "₦"+Number(data?.today_sales||0).toLocaleString();
+
+ if(profile.role==="owner"){
+  document.getElementById("profit").textContent=
+  "₦"+Number(data?.today_profit||0).toLocaleString();
+ }
+}
+
+// 13. DAILY REPORT
+async function loadReport(){
+ if(profile.role!=="owner")return;
+
+ const date=document.getElementById("reportDate").value;
+ if(!date){alert("Select a date");return}
+
+ const {data,error}=await db.rpc("get_daily_report",{
+  p_shop_id:profile.shop_id,
+  p_date:date
+ });
+
+ if(error){alert(error.message);return}
+
+ document.getElementById("reportResult").innerHTML=`
+ <div class="card">
+ <h3>Daily Report: ${escapeHTML(date)}</h3>
+ <p>Total Sales: ₦${Number(data?.total_sales||0).toLocaleString()}</p>
+ <p>Total Profit: ₦${Number(data?.total_profit||0).toLocaleString()}</p>
+ <p>Orders: ${Number(data?.orders||0)}</p>
+ </div>`;
+}
+
+// 14. CASHIER CREATION
+async function createCashier(){
+ if(profile.role!=="owner")return;
+
+ const {data,error}=await db.functions.invoke("create-cashier",{
+  body:{
+   name:document.getElementById("staffName").value.trim(),
+   email:document.getElementById("staffEmail").value.trim(),
+   password:document.getElementById("staffPassword").value
+  }
+ });
+
+ document.getElementById("staffMessage").textContent=
+ error?error.message:(data?.message||"Cashier created.");
+}
+
+// 15. CUSTOMER PAYMENT
+async function customerPayment(){
+ const name=document.getElementById("customerName").value.trim();
+ const email=document.getElementById("customerEmail").value.trim();
+ const amount=Number(document.getElementById("customerAmount").value);
+
+ if(!name||!email||!Number.isFinite(amount)||amount<=0){
+  alert("Enter valid customer payment details");
+  return;
+ }
+
+ const {data,error}=await db.functions.invoke("paystack-initialize",{
+  body:{
+   type:"customer",
+   shop_id:profile.shop_id,
+   customer_name:name,
+   email,
+   amount_naira:amount
+  }
+ });
+
+ if(error){alert(error.message);return}
+ if(!data?.authorization_url){alert("Checkout unavailable");return}
+
+ location.href=data.authorization_url;
+}
+
+// 16. MONTHLY SUBSCRIPTION
+async function paySubscription(){
+ if(profile.role!=="owner")return;
+
+ const {data,error}=await db.functions.invoke("paystack-initialize",{
+  body:{
+   type:"subscription",
+   shop_id:profile.shop_id,
+   email:currentUser.email
+  }
+ });
+
+ if(error){alert(error.message);return}
+ if(!data?.authorization_url){alert("Checkout unavailable");return}
+
+ location.href=data.authorization_url;
+}
+
+async function loadSubscription(){
+ if(profile.role!=="owner")return;
+
+ const {data,error}=await db.from("subscriptions")
+ .select("status,expires_at")
+ .eq("shop_id",profile.shop_id)
+ .maybeSingle();
+
+ if(error){
+  document.getElementById("subscriptionStatus").textContent=
+  "Unable to load subscription status";
+  return;
+ }
+
+ document.getElementById("subscriptionStatus").textContent=
+ data?`Status: ${data.status} | Expires: ${data.expires_at}`:
+ "No active subscription";
+}
+
+// 17. LOGOUT
+async function logout(){
+ await db.auth.signOut();
+ location.reload();
+}
+
+// 18. SAFE TEXT DISPLAY
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",
+  '"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+// 19. RESTORE EXISTING LOGIN SESSION
+(async()=>{
+ const {data}=await db.auth.getSession();
+ if(data.session){
+  currentUser=data.session.user;
+  await loadProfile();
+ }
+})();
+</script>
+</body>
+</html>

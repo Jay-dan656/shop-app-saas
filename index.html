@@ -170,8 +170,8 @@ th,td{padding:8px}
 
 <script>
 // 1. SUPABASE CONNECTION
-const SUPABASE_URL = "YOUR_SUPABASE_URL";
-const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_URL = "https://bvvuqydgkgchhsfthyam.supabase.co";
+const SUPABASE_KEY = "sb_publishable_amv_cAg6IcGB-uz5LhoXBA_XagqyJzy";
 
 const db = supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
@@ -263,40 +263,69 @@ async function loadProducts(){
 }
 
 // 6. ADD PRODUCT
+
 async function addProduct(){
- if(profile.role!=="owner")return;
 
- const name=document.getElementById("pname").value.trim();
- const cost=Number(document.getElementById("pcost").value);
- const price=Number(document.getElementById("pprice").value);
- const qty=Number(document.getElementById("pqty").value);
- const low=Number(document.getElementById("plow").value);
+    if(profile.role !== "owner"){
+        alert("Only the shop owner can add products.");
+        return;
+    }
 
- if(!name || !Number.isFinite(cost) || !Number.isFinite(price) ||
- cost<0 || price<=0 || !Number.isInteger(qty) || qty<0 ||
- !Number.isInteger(low) || low<0){
-  alert("Enter valid product details.");
-  return;
- }
+    const name = document.getElementById("pname").value.trim();
+    const costInput = document.getElementById("pcost").value;
+    const priceInput = document.getElementById("pprice").value;
+    const qtyInput = document.getElementById("pqty").value;
+    const lowInput = document.getElementById("plow").value;
 
- const {error}=await db.from("products").insert({
-  shop_id:profile.shop_id,
-  name,
-  cost_price:cost,
-  selling_price:price,
-  quantity:qty,
-  low_stock_level:low
- });
+    const cost = Number(costInput);
+    const price = Number(priceInput);
+    const qty = Number(qtyInput);
+    const low = Number(lowInput);
 
- if(error){alert(error.message);return}
+    if(
+        !name ||
+        costInput === "" ||
+        priceInput === "" ||
+        qtyInput === "" ||
+        !Number.isFinite(cost) ||
+        !Number.isFinite(price) ||
+        !Number.isInteger(qty) ||
+        !Number.isInteger(low) ||
+        cost < 0 ||
+        price <= 0 ||
+        qty < 0 ||
+        low < 0
+    ){
+        alert("Please enter valid product information.");
+        return;
+    }
 
- alert("Product added successfully");
- ["pname","pcost","pprice","pqty"].forEach(id=>
-  document.getElementById(id).value=""
- );
+    const {data,error} = await db.rpc("add_product",{
 
- await loadProducts();
- await loadDashboard();
+        p_shop_id: profile.shop_id,
+        p_name: name,
+        p_cost_price: cost,
+        p_selling_price: price,
+        p_quantity: qty,
+        p_low_stock_level: low
+
+    });
+
+    if(error){
+        alert("Product error: " + error.message);
+        return;
+    }
+
+    alert("Product added successfully!");
+
+    document.getElementById("pname").value = "";
+    document.getElementById("pcost").value = "";
+    document.getElementById("pprice").value = "";
+    document.getElementById("pqty").value = "";
+    document.getElementById("plow").value = "5";
+
+    await loadProducts();
+    await loadDashboard();
 }
 
 // 7. DISPLAY PRODUCTS

@@ -594,12 +594,42 @@ function escapeHTML(value){
  })[c]);
 }
 
-// 19. RESTORE EXISTING LOGIN SESSION
+
+// 19. RESTORE SESSION AND VERIFY PAYSTACK RETURN
 (async()=>{
  const {data}=await db.auth.getSession();
+
  if(data.session){
   currentUser=data.session.user;
   await loadProfile();
+
+  const params = new URLSearchParams(window.location.search);
+  const reference = params.get("reference") || params.get("trxref");
+
+  if(reference && profile){
+   // Remove payment reference from the browser URL
+   window.history.replaceState(
+    {},
+    document.title,
+    window.location.pathname
+   );
+
+   const {data:result,error}=await db.functions.invoke(
+    "paystack-verify",
+    {
+     body:{reference}
+    }
+   );
+
+   if(error){
+    alert("Payment verification error: "+error.message);
+   }else if(result?.success){
+    alert(result.message);
+    await loadSubscription();
+   }else{
+    alert(result?.error || "Payment could not be verified.");
+   }
+  }
  }
 })();
 </script>

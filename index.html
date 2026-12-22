@@ -500,21 +500,33 @@ async function loadReport(){
  </div>`;
 }
 
+
 // 14. CASHIER CREATION
-async function createCashier(){
- if(profile.role!=="owner")return;
+async function createCashier() {
+  if (profile.role !== "owner") return;
 
- const {data,error}=await db.functions.invoke("create-cashier",{
-  body:{
-   name:document.getElementById("staffName").value.trim(),
-   email:document.getElementById("staffEmail").value.trim(),
-   password:document.getElementById("staffPassword").value
+  const { data, error } = await db.functions.invoke("create-cashier", {
+    body: {
+      name: document.getElementById("staffName").value.trim(),
+      email: document.getElementById("staffEmail").value.trim(),
+      password: document.getElementById("staffPassword").value
+    }
+  });
+
+  let message = data?.message || "Cashier created.";
+
+  if (error) {
+    message = error.message;
+
+    try {
+      const details = await error.context.json();
+      message = details.message || message;
+    } catch (e) {}
   }
- });
 
- document.getElementById("staffMessage").textContent=
- error?error.message:(data?.message||"Cashier created.");
+  document.getElementById("staffMessage").textContent = message;
 }
+
 
 // 15. CUSTOMER PAYMENT
 async function customerPayment(){

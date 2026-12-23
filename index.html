@@ -164,10 +164,27 @@ th,td{padding:8px}
 <button class="action" onclick="paySubscription()">Pay Monthly Subscription</button>
 </div>
 </section>
+ <section id="subscriptionExpired" class="page hidden">
+<h2>Subscription Required</h2>
+<div class="card">
+<div class="alert" id="subscriptionAccessMessage">
+Your shop subscription is inactive or has expired.
+</div>
+<p>Shop access is paused until the subscription is renewed.</p>
+<p id="subscriptionAccessHelp"></p>
 
+<div id="expiredOwnerActions" class="hidden">
+<button class="action" onclick="paySubscription()">
+Renew Monthly Subscription — ₦30,000
+</button>
+<button class="action" onclick="showPage('subscription')">
+View Subscription Details
+</button>
+</div>
+</div>
+</section>
 </main>
 </div>
-
 <script>
 // 1. SUPABASE CONNECTION
 const SUPABASE_URL = "https://bvvuqydgkgchhsfthyam.supabase.co";
@@ -179,6 +196,7 @@ let currentUser=null;
 let profile=null;
 let products=[];
 let cart=[];
+let subscriptionActive=false;
 
 // 2. LOGIN
 async function login(){
@@ -234,17 +252,48 @@ async function loadProfile(){
   );
  });
 
- showPage("dashboard");
- await loadProducts();
- await loadDashboard();
- await loadSubscription();
+const {data:active,error:activeError}=await db.rpc("shop_subscription_is_active",{
+  p_shop_id:profile.shop_id
+});
+
+subscriptionActive=!activeError && active===true;
+
+if(!subscriptionActive){
+  showPage("subscriptionExpired");
+
+  document.getElementById("subscriptionAccessMessage").textContent=
+    activeError ? "Unable to verify your subscription." :
+    "Your shop subscription is inactive or has expired.";
+
+  document.getElementById("subscriptionAccessHelp").textContent=
+    profile.role==="owner" ?
+    "Renew your monthly subscription to restore access." :
+    "Please contact your shop owner to renew the subscription.";
+
+  document.getElementById("expiredOwnerActions").classList.toggle(
+    "hidden",profile.role!=="owner"
+  );
+
+  await loadSubscription();
+  return;
 }
+
+showPage("dashboard");
+await loadProducts();
+await loadDashboard();
+await loadSubscription();
 
 // 4. NAVIGATION
 function showPage(page){
+ if(!subscriptionActive && page!=="subscriptionExpired" &&
+    !(page==="subscription" && profile?.role==="owner")){
+  page="subscriptionExpired";
+ }
+
  document.querySelectorAll(".page").forEach(el=>
   el.classList.add("hidden")
  );
+
  document.getElementById(page).classList.remove("hidden");
 }
 
@@ -683,7 +732,7 @@ function escapeHTML(value){
     alert("Payment verification error: "+error.message);
    }else if(result?.success){
     alert(result.message);
-    await loadSubscription();
+location.reload();
    }else{
     alert(result?.error || "Payment could not be verified.");
    }

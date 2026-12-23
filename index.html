@@ -555,6 +555,52 @@ async function customerPayment(){
  location.href=data.authorization_url;
 }
 
+// VERIFY PAYSTACK PAYMENT AFTER REDIRECT
+async function verifyPaystackPayment(reference) {
+  try {
+    const { data, error } = await db.functions.invoke(
+      "paystack-verify",
+      {
+        body: { reference }
+      }
+    );
+
+    if (error) {
+      console.error("Payment verification error:", error);
+      alert("Payment verification failed. Please contact the shop owner.");
+      return;
+    }
+
+    if (data?.success) {
+      alert("Payment verified successfully!");
+      location.reload();
+    } else {
+      alert(data?.error || "Payment could not be verified.");
+    }
+  } catch (err) {
+    console.error(err);
+    alert("Unable to verify payment. Please try again.");
+  }
+}
+
+// HANDLE PAYSTACK RETURN
+async function handlePaystackReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const reference =
+    params.get("reference") || params.get("trxref");
+
+  if (!reference || !reference.startsWith("SHOP-")) return;
+
+  // Remove payment reference from browser address bar.
+  window.history.replaceState(
+    {},
+    document.title,
+    window.location.pathname
+  );
+
+  await verifyPaystackPayment(reference);
+}
+
 // 16. MONTHLY SUBSCRIPTION
 async function paySubscription(){
  if(profile.role!=="owner")return;

@@ -178,6 +178,35 @@ th,td{padding:8px}
 </div>
 <input id="productSearch" placeholder="Search products..." oninput="renderProducts()">
 <div id="productTable"></div>
+  <div id="editProductCard" class="card hidden">
+    <h3>Edit Product</h3>
+
+    <input type="hidden" id="editProductId">
+
+    <label>Product Name</label>
+    <input id="editPname" type="text">
+
+    <label>Cost Price (₦)</label>
+    <input id="editPcost" type="number" min="0">
+
+    <label>Selling Price (₦)</label>
+    <input id="editPprice" type="number" min="0">
+
+    <label>Quantity</label>
+    <input id="editPqty" type="number" min="0">
+
+    <label>Low Stock Level</label>
+    <input id="editPlow" type="number" min="0">
+
+    <label>VAT Taxable?</label>
+    <select id="editPtaxable">
+        <option value="false">No — Non-taxable</option>
+        <option value="true">Yes — Charge 7.5% VAT</option>
+    </select>
+
+    <button class="action" onclick="updateProduct()">Save Changes</button>
+    <button class="action danger" onclick="cancelEditProduct()">Cancel</button>
+</div>
 </section>
 
 <section id="sales" class="page hidden">
@@ -487,6 +516,7 @@ async function addProduct(){
 }
 
 // 7. DISPLAY PRODUCTS
+   
 function renderProducts(){
  const search=(document.getElementById("productSearch").value||"").toLowerCase();
 
@@ -495,15 +525,138 @@ function renderProducts(){
  );
 
  document.getElementById("productTable").innerHTML=
- `<table><tr><th>Product</th><th>Price</th><th>Quantity</th><th>VAT Status</th></tr>`+
+ `<table>
+ <tr>
+ <th>Product</th>
+ <th>Price</th>
+ <th>Quantity</th>
+ <th>VAT Status</th>
+ <th>Action</th>
+ </tr>`+
  filtered.map(p=>`
  <tr>
  <td>${escapeHTML(p.name)}</td>
  <td>₦${Number(p.selling_price).toLocaleString()}</td>
  <td>${p.quantity}</td>
-<td>${p.is_taxable ? "Taxable (7.5%)" : "Non-taxable"}</td>
+ <td>${p.is_taxable ? "Taxable (7.5%)" : "Non-taxable"}</td>
+ <td>
+ ${profile.role==="owner" ?
+ `<button class="action" onclick="editProduct('${p.id}')">Edit</button>`
+ : "View only"}
+ </td>
  </tr>`).join("")+"</table>";
 }
+   
+// OPEN PRODUCT FOR EDITING
+async function editProduct(id){
+
+    if(profile.role !== "owner"){
+        alert("Only the owner can edit products.");
+        return;
+    }
+
+    const p = products.find(item => item.id === id);
+
+    if(!p) {
+        alert("Product not found.");
+        return;
+    }
+
+    const {data:costData,error} = await db
+        .from("product_costs")
+        .select("cost_price")
+        .eq("product_id",id)
+        .eq("shop_id",profile.shop_id)
+        .single();
+
+    if(error){
+        alert("Unable to load product cost: " + error.message);
+        return;
+    }
+
+    document.getElementById("editProductId").value = p.id;
+    document.getElementById("editPname").value = p.name;
+    document.getElementById("editPcost").value = costData.cost_price;
+    document.getElementById("editPprice").value = p.selling_price;
+    document.getElementById("editPqty").value = p.quantity;
+    document.getElementById("editPlow").value = p.low_stock_level;
+    document.getElementById("editPtaxable").value = String(p.is_taxable);
+
+    document.getElementById("editProductCard").classList.remove("hidden");
+
+    document.getElementById("editProductCard").scrollIntoView({
+        behavior:"smooth"
+    });
+}
+
+
+// SAVE PRODUCT CHANGES
+async function updateProduct(){
+
+    if(profile.role !== "owner"){
+        alert("Only the owner can edit products.");
+        return;
+    }
+
+    const id = document.getElementById("editProductId").value;
+    const name = document.getElementById("editPname").value.trim();
+    const costInput = document.getElementById("editPcost").value;
+    const priceInput = document.getElementById("editPprice").value;
+    const qtyInput = document.getElementById("editPqty").value;
+    const lowInput = document.getElementById("editPlow").value;
+
+    const cost = Number(costInput);
+    const price = Number(priceInput);
+    const qty = Number(qtyInput);
+    const low = Number(lowInput);
+
+    const isTaxable =
+        document.getElementById("editPtaxable").value === "true";
+
+    if(
+        !id || !name ||
+        costInput === "" || priceInput === "" ||
+        qtyInput === "" || lowInput === "" ||
+        !Number.isFinite(cost) ||
+        !Number.isFinite(price) ||
+        !Number.isInteger(qty) ||
+        !Number.isInteger(low) ||
+        cost < 0 || price <= 0 || qty < 0 || low < 0
+    ){
+        alert("Please enter valid product information.");
+        return;
+    }
+
+    const {data,error} = await db.rpc("update_product",{
+        p_product_id:id,
+        p_name:name,
+        p_cost_price:cost,
+        p_selling_price:price,
+        p_quantity:qty,
+        p_low_stock_level:low,
+        p_is_taxable:isTaxable
+    });
+
+    if(error){
+        alert("Update failed: " + error.message);
+        return;
+    }
+
+    alert("Product updated successfully!");
+
+    document.getElementById("editProductCard").classList.add("hidden");
+
+    await loadProducts();
+    await loadDashboard();
+}
+
+
+// CANCEL PRODUCT EDITING
+function cancelEditProduct(){
+    document.getElementById("editProductCard").classList.add("hidden");
+}
+
+
 
 // 8. LOW STOCK ALERT
 function renderLowStock(){

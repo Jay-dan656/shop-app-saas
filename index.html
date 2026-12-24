@@ -166,7 +166,14 @@ th,td{padding:8px}
 <input id="pcost" type="number" min="0" placeholder="Cost price (₦)">
 <input id="pprice" type="number" min="0" placeholder="Selling price (₦)">
 <input id="pqty" type="number" min="0" placeholder="Quantity">
-<input id="plow" type="number" min="0" value="5" placeholder="Low stock threshold">
+   <input id="plow" type="number" min="0" value="5" placeholder="Low stock threshold">
+
+<label for="ptaxable"><strong>VAT Taxable?</strong></label>
+<select id="ptaxable">
+    <option value="false">No — Non-taxable</option>
+    <option value="true">Yes — Charge 7.5% VAT</option>
+</select>
+
 <button class="action" onclick="addProduct()">Add Product</button>
 </div>
 <input id="productSearch" placeholder="Search products..." oninput="renderProducts()">
@@ -256,8 +263,11 @@ View Subscription Details
 <section id="receiptSection" class="page hidden">
   <div class="card" id="receiptContent">
     <h2>SALES RECEIPT</h2>
-    <p id="receiptShopName">Shop Inventory SaaS</p>
-    <hr>
+    <p id="receiptShopName">JACHI NIG. LTD</p>
+<p style="text-align:center">76, Ajiran Agungi Road</p>
+<p style="text-align:center">Phone: 08168193182</p>
+<p style="text-align:center">Email: jamesdansuma2@gmail.com</p>
+<hr>
 
     <p>Receipt No: <strong id="receiptNumber"></strong></p>
     <p>Date: <span id="receiptDate"></span></p>
@@ -268,7 +278,10 @@ View Subscription Details
     <div id="receiptItems"></div>
     <hr>
 
-    <h3 id="receiptTotal"></h3>
+    <p id="receiptSubtotal"></p>
+<p id="receiptTaxableSubtotal"></p>
+<p id="receiptVAT"></p>
+<h3 id="receiptTotal"></h3>
     <p>Thank you for your patronage!</p>
   </div>
 
@@ -393,7 +406,7 @@ function showPage(page){
 // 5. LOAD PRODUCTS
 async function loadProducts(){
  const {data,error}=await db.from("products")
- .select("id,name,selling_price,quantity,low_stock_level")
+  .select("id,name,selling_price,quantity,low_stock_level,is_taxable")
  .eq("shop_id",profile.shop_id)
  .order("name");
 
@@ -423,6 +436,7 @@ async function addProduct(){
     const price = Number(priceInput);
     const qty = Number(qtyInput);
     const low = Number(lowInput);
+    const isTaxable = document.getElementById("ptaxable").value === "true";
 
     if(
         !name ||
@@ -449,7 +463,8 @@ async function addProduct(){
         p_cost_price: cost,
         p_selling_price: price,
         p_quantity: qty,
-        p_low_stock_level: low
+        p_low_stock_level: low,
+        p_is_taxable: isTaxable
 
     });
 
@@ -465,6 +480,7 @@ async function addProduct(){
     document.getElementById("pprice").value = "";
     document.getElementById("pqty").value = "";
     document.getElementById("plow").value = "5";
+    document.getElementById("ptaxable").value = "false";
 
     await loadProducts();
     await loadDashboard();
@@ -479,12 +495,13 @@ function renderProducts(){
  );
 
  document.getElementById("productTable").innerHTML=
- `<table><tr><th>Product</th><th>Price</th><th>Quantity</th></tr>`+
+ `<table><tr><th>Product</th><th>Price</th><th>Quantity</th><th>VAT Status</th></tr>`+
  filtered.map(p=>`
  <tr>
  <td>${escapeHTML(p.name)}</td>
  <td>₦${Number(p.selling_price).toLocaleString()}</td>
  <td>${p.quantity}</td>
+<td>${p.is_taxable ? "Taxable (7.5%)" : "Non-taxable"}</td>
  </tr>`).join("")+"</table>";
 }
 
@@ -536,41 +553,45 @@ function addToCart(id){
    id:p.id,
    name:p.name,
    price:Number(p.selling_price),
+   is_taxable:p.is_taxable,
    quantity:1
-  });
+});
  }
 
  renderCart();
 }
 
 function renderCart(){
- const total=cart.reduce((sum,item)=>
- sum+item.price*item.quantity,0);
+
+ const subtotal = cart.reduce((sum,item)=>
+  sum + item.price * item.quantity, 0);
+
+ const taxableSubtotal = cart.reduce((sum,item)=>
+  sum + (item.is_taxable ? item.price * item.quantity : 0), 0);
+
+   const vat = cart.reduce((sum,item)=>{
+  if(!item.is_taxable) return sum;
+  return sum + Math.round(item.price * item.quantity * 0.075 * 100) / 100;
+},0);
+
+ const total = subtotal + vat;
 
  document.getElementById("cart").innerHTML=
  cart.map(item=>`
- <p>${escapeHTML(item.name)} × ${item.quantity}
+ <p>
+ ${escapeHTML(item.name)} × ${item.quantity}
+ — ₦${(item.price*item.quantity).toLocaleString()}
+ ${item.is_taxable ? "(VAT taxable)" : "(No VAT)"}
  <button onclick="changeQty('${item.id}',-1)">-</button>
  <button onclick="changeQty('${item.id}',1)">+</button>
  </p>`).join("");
 
- document.getElementById("total").textContent=
- "Total: ₦"+total.toLocaleString();
-}
-
-function changeQty(id,change){
- const item=cart.find(x=>x.id===id);
- const p=products.find(x=>x.id===id);
- if(!item||!p)return;
-
- if(change>0 && item.quantity>=p.quantity){
-  alert("Insufficient stock");
-  return;
- }
-
- item.quantity+=change;
- if(item.quantity<=0)cart=cart.filter(x=>x.id!==id);
- renderCart();
+ document.getElementById("total").innerHTML=`
+ <p>Subtotal: ₦${subtotal.toLocaleString()}</p>
+ <p>Taxable Subtotal: ₦${taxableSubtotal.toLocaleString()}</p>
+ <p>VAT (7.5%): ₦${vat.toLocaleString()}</p>
+ <h3>Total Payable: ₦${total.toLocaleString()}</h3>
+ `;
 }
 
 // 11. COMPLETE SALE
@@ -629,8 +650,17 @@ async function completeSale(){
    </p>
   `).join("");
 
- document.getElementById("receiptTotal").textContent=
-  "TOTAL: ₦"+Number(data.total_amount).toLocaleString();
+   document.getElementById("receiptSubtotal").textContent=
+  "Subtotal: ₦"+Number(data.subtotal).toLocaleString();
+
+document.getElementById("receiptTaxableSubtotal").textContent=
+  "Taxable Subtotal: ₦"+Number(data.taxable_subtotal).toLocaleString();
+
+document.getElementById("receiptVAT").textContent=
+  "VAT (7.5%): ₦"+Number(data.vat_amount).toLocaleString();
+
+document.getElementById("receiptTotal").textContent=
+  "TOTAL PAYABLE: ₦"+Number(data.total_amount).toLocaleString();
 
  cart=[];
  renderCart();

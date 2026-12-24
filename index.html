@@ -41,6 +41,75 @@ main{padding:12px}
 table{font-size:12px}
 th,td{padding:8px}
 }
+
+/* Professional sales receipt */
+#receiptSection {
+  max-width: 650px;
+  margin: 20px auto;
+}
+
+#receiptContent {
+  background: white;
+  color: #222;
+  padding: 30px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+#receiptContent h2 {
+  text-align: center;
+  margin-bottom: 12px;
+  letter-spacing: 2px;
+}
+
+#receiptShopName {
+  text-align: center;
+  font-size: 20px;
+  font-weight: bold;
+  margin-bottom: 20px;
+}
+
+#receiptContent hr {
+  border: none;
+  border-top: 1px dashed #999;
+  margin: 15px 0;
+}
+
+#receiptContent p {
+  margin: 10px 0;
+  line-height: 1.5;
+}
+
+#receiptTotal {
+  text-align: right;
+  margin-top: 20px;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #receiptContent,
+  #receiptContent * {
+    visibility: visible;
+  }
+
+  #receiptContent {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: none;
+    box-shadow: none;
+  }
+
+  #receiptSection button {
+    display: none !important;
+  }
+}
 </style>
 </head>
 
@@ -182,6 +251,29 @@ View Subscription Details
 </button>
 </div>
 </div>
+</section>
+
+<section id="receiptSection" class="page hidden">
+  <div class="card" id="receiptContent">
+    <h2>SALES RECEIPT</h2>
+    <p id="receiptShopName">Shop Inventory SaaS</p>
+    <hr>
+
+    <p>Receipt No: <strong id="receiptNumber"></strong></p>
+    <p>Date: <span id="receiptDate"></span></p>
+    <p>Cashier: <span id="receiptCashier"></span></p>
+    <p>Payment: <span id="receiptPayment"></span></p>
+
+    <hr>
+    <div id="receiptItems"></div>
+    <hr>
+
+    <h3 id="receiptTotal"></h3>
+    <p>Thank you for your patronage!</p>
+  </div>
+
+  <button class="action" onclick="window.print()">Print Receipt</button>
+  <button class="action" onclick="showPage('sales')">Back to POS</button>
 </section>
 </main>
 </div>
@@ -482,28 +574,74 @@ function changeQty(id,change){
 }
 
 // 11. COMPLETE SALE
+
 async function completeSale(){
- if(!cart.length){alert("Cart is empty");return}
+ if(!cart.length){
+  alert("Cart is empty");
+  return;
+ }
 
  const items=cart.map(item=>({
   product_id:item.id,
   quantity:item.quantity
  }));
 
+ const paymentMethod=document.getElementById("paymentMethod").value;
+
  const {data,error}=await db.rpc("process_sale",{
   p_shop_id:profile.shop_id,
   p_items:items,
-  p_payment_method:document.getElementById("paymentMethod").value
+  p_payment_method:paymentMethod
  });
 
- if(error){alert(error.message);return}
+ if(error){
+  alert(error.message);
+  return;
+ }
 
- alert("Sale completed successfully!");
+ // Fetch the shop name
+ const {data:shop}=await db.from("shops")
+  .select("shop_name")
+  .eq("id",profile.shop_id)
+  .single();
+
+ // Generate receipt
+ document.getElementById("receiptShopName").textContent=
+  shop?.shop_name || "Shop Inventory SaaS";
+
+ document.getElementById("receiptNumber").textContent=
+  data.sale_id || "N/A";
+
+ document.getElementById("receiptDate").textContent=
+  new Date().toLocaleString();
+
+ document.getElementById("receiptCashier").textContent=
+  profile.full_name;
+
+ document.getElementById("receiptPayment").textContent=
+  paymentMethod.toUpperCase();
+
+ document.getElementById("receiptItems").innerHTML=
+  cart.map(item=>`
+   <p>
+    ${escapeHTML(item.name)} × ${item.quantity}
+    — ₦${(item.price*item.quantity).toLocaleString()}
+   </p>
+  `).join("");
+
+ document.getElementById("receiptTotal").textContent=
+  "TOTAL: ₦"+Number(data.total_amount).toLocaleString();
+
  cart=[];
  renderCart();
+
  await loadProducts();
  await loadDashboard();
+
+ showPage("receiptSection");
+ alert("Sale completed successfully!");
 }
+
 
 // 12. DASHBOARD
 async function loadDashboard(){
